@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@tradingos/ui": ["./packages/ui/src/index.ts"],
+      "@tradingos/core": ["./packages/core/src/index.ts"],
+      "@tradingos/db": ["./packages/db/src/index.ts"],
+      "@tradingos/shared": ["./packages/shared/src/index.ts"],
+      "@tradingos/analytics": ["./packages/analytics/src/index.ts"],
+      "@tradingos/config": ["./packages/config/src/index.ts"]
+    }
+  },
+  "exclude": ["node_modules"]
+}

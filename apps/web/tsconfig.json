@@ -1,0 +1,43 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@tradingos/ui": [
+        "../../packages/ui/src/index.ts"
+      ],
+      "@tradingos/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@tradingos/db": [
+        "../../packages/db/src/index.ts"
+      ],
+      "@tradingos/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@tradingos/analytics": [
+        "../../packages/analytics/src/index.ts"
+      ],
+      "@tradingos/config": [
+        "../../packages/config/src/index.ts"
+      ]
+    },
+    "allowJs": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

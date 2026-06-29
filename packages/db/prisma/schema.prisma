@@ -1,0 +1,422 @@
+// TradingOS — Prisma Schema
+// Database: PostgreSQL
+// ORM: Prisma 6
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Administration Domain ────────────────────────────────────────────────────
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  emailVerified    DateTime?
+  name             String
+  passwordHash     String?
+  role             UserRole  @default(USER)
+  subscriptionTier SubscriptionTier @default(FREE)
+  isActive         Boolean   @default(true)
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // Relations
+  preferences      UserPreferences?
+  traderProfile    TraderProfile?
+  accounts         Account[]
+  sessions         Session[]
+  trades           Trade[]
+  strategies       Strategy[]
+  knowledgeNotes   KnowledgeNote[]
+  psychologyLogs   PsychologyLog[]
+  auditLogs        AuditLog[]
+
+  @@map("users")
+}
+
+model UserPreferences {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  defaultCurrency   String   @default("USD")
+  defaultRiskPercent Float   @default(1)
+  defaultAccountSize Float   @default(10000)
+  timezone          String   @default("UTC")
+  dateFormat        String   @default("MMM dd, yyyy")
+  theme             String   @default("dark")
+  notifyDailyReview Boolean  @default(true)
+  notifyWeeklyReport Boolean @default(true)
+  notifyAiInsights  Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─── Trading Domain ───────────────────────────────────────────────────────────
+
+model Trade {
+  id          String      @id @default(cuid())
+  userId      String
+  symbol      String
+  assetClass  AssetClass
+  direction   TradeDirection
+  status      TradeStatus @default(PLANNED)
+  strategyId  String?
+  currency    String      @default("USD")
+  version     Int         @default(1)
+
+  // Planning
+  plannedEntry      Float?
+  plannedStopLoss   Float?
+  plannedTakeProfit Float?
+  plannedRiskAmount Float?
+  plannedRRR        Float?
+
+  // Execution
+  entryPrice  Float?
+  exitPrice   Float?
+  entryTime   DateTime?
+  exitTime    DateTime?
+  quantity    Float?
+
+  // Results
+  grossPnL              Float?
+  netPnL                Float?
+  fees                  Float?  @default(0)
+  rMultiple             Float?
+  maxAdverseExcursion   Float?
+  maxFavorableExcursion Float?
+
+  // Context
+  session   String?
+  timeframe String?
+  tags      String?
+
+  // Review
+  grade      TradeGrade?
+  mistakes   String?
+  notes      String?
+  isReviewed Boolean     @default(false)
+  reviewedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user       User         @relation(fields: [userId], references: [id])
+  strategy   Strategy?    @relation(fields: [strategyId], references: [id])
+  plan       TradePlan?
+  executions Execution[]
+  attachments Attachment[]
+  timelineEvents TimelineEvent[]
+  aiReviews  AIReview[]
+
+  @@index([userId])
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([userId, symbol])
+  @@map("trades")
+}
+
+model TradePlan {
+  id                  String   @id @default(cuid())
+  tradeId             String   @unique
+  userId              String
+  thesis              String
+  entryTrigger        String
+  invalidation        String
+  riskAmount          Float
+  riskPercent         Float
+  targetRRR           Float
+  checklistCompleted  Boolean  @default(false)
+  checklistItems      Json     @default("[]")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@map("trade_plans")
+}
+
+model Execution {
+  id        String   @id @default(cuid())
+  tradeId   String
+  type      String   // ENTRY, EXIT, PARTIAL_ENTRY, PARTIAL_EXIT
+  price     Float
+  quantity  Float
+  fees      Float    @default(0)
+  timestamp DateTime
+  notes     String?
+  createdAt DateTime @default(now())
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@index([tradeId])
+  @@map("executions")
+}
+
+model Attachment {
+  id          String   @id @default(cuid())
+  tradeId     String
+  userId      String
+  type        String   // IMAGE, CHART, VIDEO, DOCUMENT
+  fileName    String
+  fileUrl     String
+  fileSize    Int
+  mimeType    String
+  description String?
+  createdAt   DateTime @default(now())
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@map("attachments")
+}
+
+model TimelineEvent {
+  id        String   @id @default(cuid())
+  tradeId   String
+  type      String
+  title     String
+  body      String?
+  metadata  Json?
+  timestamp DateTime
+  createdAt DateTime @default(now())
+
+  trade Trade @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@index([tradeId])
+  @@map("timeline_events")
+}
+
+// ─── Strategy Domain ──────────────────────────────────────────────────────────
+
+model Strategy {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  description String
+  assetClasses String?
+  timeframes  String?
+  rules       String?
+  isActive    Boolean  @default(true)
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user   User    @relation(fields: [userId], references: [id])
+  trades Trade[]
+
+  @@index([userId])
+  @@map("strategies")
+}
+
+// ─── Psychology Domain ────────────────────────────────────────────────────────
+
+model PsychologyLog {
+  id            String   @id @default(cuid())
+  userId        String
+  date          DateTime
+  sessionType   String   // PRE_MARKET, POST_MARKET, DAILY
+  emotionBefore String?
+  emotionAfter  String?
+  mindsetRating Int?     // 1–10
+  energyLevel   Int?     // 1–10
+  focusLevel    Int?     // 1–10
+  notes         String?
+  mistakes      String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([userId, date])
+  @@map("psychology_logs")
+}
+
+// ─── Knowledge Domain ─────────────────────────────────────────────────────────
+
+model KnowledgeNote {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  content   String
+  type      String   @default("NOTE") // NOTE, LESSON, CONCEPT, RESEARCH
+  tags      String?
+  sourceUrl String?
+  isPinned  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("knowledge_notes")
+}
+
+// ─── Intelligence Domain ──────────────────────────────────────────────────────
+
+model AIReview {
+  id          String   @id @default(cuid())
+  tradeId     String
+  userId      String
+  type        String   // TRADE, WEEKLY, MONTHLY
+  content     Json
+  summary     String
+  grade       String?
+  insights    String?
+  suggestions String?
+  modelUsed   String
+  tokenCount  Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  trade Trade @relation(fields: [tradeId], references: [id])
+
+  @@index([tradeId])
+  @@index([userId])
+  @@map("ai_reviews")
+}
+
+model TraderProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  tradingStyle   String?
+  experience     String   @default("BEGINNER")
+  primaryMarkets String?
+  primaryTimeframes String?
+  strengths      String?
+  weaknesses     String?
+  dnaProfile     Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("trader_profiles")
+}
+
+// ─── Audit Domain ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  oldValue   Json?
+  newValue   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  USER
+  ADMIN
+  COACH
+}
+
+enum SubscriptionTier {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum AssetClass {
+  FOREX
+  STOCKS
+  FUTURES
+  CRYPTO
+  OPTIONS
+  CFD
+}
+
+enum TradeDirection {
+  LONG
+  SHORT
+}
+
+enum TradeStatus {
+  PLANNED
+  OPEN
+  CLOSED
+  CANCELLED
+  ARCHIVED
+}
+
+enum TradeGrade {
+  A
+  B
+  C
+  D
+  F
+}
+
+enum MistakeCategory {
+  FOMO
+  REVENGE
+  OVERSIZE
+  EARLY_EXIT
+  LATE_ENTRY
+  NO_PLAN
+  RULE_BREAK
+  EMOTIONAL
+  OTHER
+}
