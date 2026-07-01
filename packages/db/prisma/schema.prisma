@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -66,12 +66,12 @@ model Account {
   type              String
   provider          String
   providerAccountId String
-  refresh_token     String?
-  access_token      String?
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
   expires_at        Int?
   token_type        String?
   scope             String?
-  id_token          String?
+  id_token          String? @db.Text
   session_state     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -138,12 +138,12 @@ model Trade {
   // Context
   session   String?
   timeframe String?
-  tags      String?
+  tags      String[] @default([])
 
   // Review
   grade      TradeGrade?
-  mistakes   String?
-  notes      String?
+  mistakes   MistakeCategory[]
+  notes      String?     @db.Text
   isReviewed Boolean     @default(false)
   reviewedAt DateTime?
 
@@ -170,7 +170,7 @@ model TradePlan {
   id                  String   @id @default(cuid())
   tradeId             String   @unique
   userId              String
-  thesis              String
+  thesis              String   @db.Text
   entryTrigger        String
   invalidation        String
   riskAmount          Float
@@ -225,7 +225,7 @@ model TimelineEvent {
   tradeId   String
   type      String
   title     String
-  body      String?
+  body      String?  @db.Text
   metadata  Json?
   timestamp DateTime
   createdAt DateTime @default(now())
@@ -242,10 +242,10 @@ model Strategy {
   id          String   @id @default(cuid())
   userId      String
   name        String
-  description String
-  assetClasses String?
-  timeframes  String?
-  rules       String?
+  description String   @db.Text
+  assetClasses String[] @default([])
+  timeframes  String[] @default([])
+  rules       String[] @default([])
   isActive    Boolean  @default(true)
   version     Int      @default(1)
   createdAt   DateTime @default(now())
@@ -263,15 +263,15 @@ model Strategy {
 model PsychologyLog {
   id            String   @id @default(cuid())
   userId        String
-  date          DateTime
+  date          DateTime @db.Date
   sessionType   String   // PRE_MARKET, POST_MARKET, DAILY
   emotionBefore String?
   emotionAfter  String?
   mindsetRating Int?     // 1–10
   energyLevel   Int?     // 1–10
   focusLevel    Int?     // 1–10
-  notes         String?
-  mistakes      String?
+  notes         String?  @db.Text
+  mistakes      MistakeCategory[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -288,9 +288,9 @@ model KnowledgeNote {
   id        String   @id @default(cuid())
   userId    String
   title     String
-  content   String
+  content   String   @db.Text
   type      String   @default("NOTE") // NOTE, LESSON, CONCEPT, RESEARCH
-  tags      String?
+  tags      String[] @default([])
   sourceUrl String?
   isPinned  Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -310,10 +310,10 @@ model AIReview {
   userId      String
   type        String   // TRADE, WEEKLY, MONTHLY
   content     Json
-  summary     String
+  summary     String   @db.Text
   grade       String?
-  insights    String?
-  suggestions String?
+  insights    String[] @default([])
+  suggestions String[] @default([])
   modelUsed   String
   tokenCount  Int      @default(0)
   createdAt   DateTime @default(now())
@@ -328,12 +328,12 @@ model AIReview {
 model TraderProfile {
   id             String   @id @default(cuid())
   userId         String   @unique
-  tradingStyle   String?
+  tradingStyle   String[] @default([])
   experience     String   @default("BEGINNER")
-  primaryMarkets String?
-  primaryTimeframes String?
-  strengths      String?
-  weaknesses     String?
+  primaryMarkets String[] @default([])
+  primaryTimeframes String[] @default([])
+  strengths      String[] @default([])
+  weaknesses     String[] @default([])
   dnaProfile     Json?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

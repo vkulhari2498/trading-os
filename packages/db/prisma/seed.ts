@@ -1,9 +1,12 @@
 import { PrismaClient } from '@prisma/client';
+import bcrypt from 'bcryptjs';
 
 const db = new PrismaClient();
 
 async function main() {
   console.log('🌱 Seeding TradingOS database...');
+
+  const demoPasswordHash = await bcrypt.hash('Demo1234!', 12);
 
   // Create demo user
   const user = await db.user.upsert({
@@ -12,6 +15,7 @@ async function main() {
     create: {
       email: 'demo@tradingos.com',
       name: 'Demo Trader',
+      passwordHash: demoPasswordHash,
       role: 'USER',
       subscriptionTier: 'PRO',
       preferences: {
@@ -61,6 +65,8 @@ async function main() {
 
   console.log(`✅ Created strategy: ${strategy.name}`);
   console.log('✅ Seed complete.');
+  console.log('');
+  console.log('Demo login: demo@tradingos.com / Demo1234!');
 }
 
 main()

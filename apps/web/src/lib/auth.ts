@@ -1,8 +1,8 @@
-import NextAuth from 'next-auth';
+import type { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { db } from '@tradingos/db';
+import bcrypt from 'bcryptjs';
 
-// Extend next-auth types
 declare module 'next-auth' {
   interface Session {
     user: {
@@ -18,8 +18,8 @@ declare module 'next-auth' {
   }
 }
 
-export const { handlers, auth } = NextAuth({
-  session: { strategy: 'jwt' },
+export const authOptions: NextAuthOptions = {
+  session: { strategy: 'jwt', maxAge: 30 * 24 * 60 * 60 }, // 30 days
   pages: {
     signIn: '/auth/login',
     error: '/auth/error',
@@ -35,15 +35,28 @@ export const { handlers, auth } = NextAuth({
         if (!credentials?.email || !credentials?.password) return null;
 
         const user = await db.user.findUnique({
-          where: { email: credentials.email },
+          where: { email: credentials.email.toLowerCase().trim() },
         });
 
         if (!user || !user.passwordHash) return null;
+        if (!user.isActive) return null;
 
-        // In production: use bcrypt.compare
-        // For now: simple check (replace with proper hashing)
-        const isValid = user.passwordHash === credentials.password;
+        const isValid = await bcrypt.compare(credentials.password, user.passwordHash);
         if (!isValid) return null;
+
+        await db.user.update({
+          where: { id: user.id },
+          data: { lastLoginAt: new Date() },
+        });
+
+        await db.auditLog.create({
+          data: {
+            userId: user.id,
+            action: 'USER_LOGIN',
+            entityType: 'User',
+            entityId: user.id,
+          },
+        });
 
         return { id: user.id, email: user.email, name: user.name, role: user.role };
       },
@@ -65,4 +78,23 @@ export const { handlers, auth } = NextAuth({
       return session;
     },
   },
-});
+};
+
+// ── Password utilities ─────────────────────────────────────────────────────
+const BCRYPT_ROUNDS = 12;
+
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, BCRYPT_ROUNDS);
+}
+
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
+}
+
+export function validatePasswordStrength(password: string): { valid: boolean; error?: string } {
+  if (password.length < 8) return { valid: false, error: 'Password must be at least 8 characters' };
+  if (!/[A-Z]/.test(password)) return { valid: false, error: 'Password must contain an uppercase letter' };
+  if (!/[a-z]/.test(password)) return { valid: false, error: 'Password must contain a lowercase letter' };
+  if (!/[0-9]/.test(password)) return { valid: false, error: 'Password must contain a number' };
+  return { valid: true };
+}

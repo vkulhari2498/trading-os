@@ -20,7 +20,8 @@
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
-    "@tradingos/shared": "workspace:*"
+    "@tradingos/shared": "workspace:*",
+    "bcryptjs": "^2.4.3"
   },
   "devDependencies": {
     "prisma": "^6.1.0",

@@ -87,4 +87,13 @@ export class TradeService {
   }
 }
 
+  async deleteTrade(userId: string, tradeId: string) {
+    await this.getTrade(userId, tradeId);
+    await db.trade.update({
+      where: { id: tradeId },
+      data: { status: 'ARCHIVED' },
+    });
+  }
+}
+
 export const tradeService = new TradeService();

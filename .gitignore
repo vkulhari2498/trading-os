@@ -42,3 +42,7 @@ packages/db/src/generated
 
 # Storybook
 storybook-static
+
+# Uploads (dev local storage)
+apps/web/public/uploads/*
+!apps/web/public/uploads/.gitkeep
