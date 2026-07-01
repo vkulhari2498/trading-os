@@ -1,5 +1,5 @@
 // TradingOS — Prisma Schema
-// Database: PostgreSQL
+// Database: SQLite
 // ORM: Prisma 6
 
 generator client {
@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -66,12 +66,12 @@ model Account {
   type              String
   provider          String
   providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
+  refresh_token     String?
+  access_token      String?
   expires_at        Int?
   token_type        String?
   scope             String?
-  id_token          String? @db.Text
+  id_token          String?
   session_state     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -138,12 +138,12 @@ model Trade {
   // Context
   session   String?
   timeframe String?
-  tags      String[] @default([])
+  tags      Json    @default("[]")
 
   // Review
   grade      TradeGrade?
-  mistakes   MistakeCategory[]
-  notes      String?     @db.Text
+  mistakes   Json    @default("[]")
+  notes      String?
   isReviewed Boolean     @default(false)
   reviewedAt DateTime?
 
@@ -170,7 +170,7 @@ model TradePlan {
   id                  String   @id @default(cuid())
   tradeId             String   @unique
   userId              String
-  thesis              String   @db.Text
+  thesis              String
   entryTrigger        String
   invalidation        String
   riskAmount          Float
@@ -225,7 +225,7 @@ model TimelineEvent {
   tradeId   String
   type      String
   title     String
-  body      String?  @db.Text
+  body      String?
   metadata  Json?
   timestamp DateTime
   createdAt DateTime @default(now())
@@ -242,10 +242,10 @@ model Strategy {
   id          String   @id @default(cuid())
   userId      String
   name        String
-  description String   @db.Text
-  assetClasses String[] @default([])
-  timeframes  String[] @default([])
-  rules       String[] @default([])
+  description String
+  assetClasses Json    @default("[]")
+  timeframes  Json    @default("[]")
+  rules       Json    @default("[]")
   isActive    Boolean  @default(true)
   version     Int      @default(1)
   createdAt   DateTime @default(now())
@@ -263,15 +263,15 @@ model Strategy {
 model PsychologyLog {
   id            String   @id @default(cuid())
   userId        String
-  date          DateTime @db.Date
+  date          DateTime
   sessionType   String   // PRE_MARKET, POST_MARKET, DAILY
   emotionBefore String?
   emotionAfter  String?
   mindsetRating Int?     // 1–10
   energyLevel   Int?     // 1–10
   focusLevel    Int?     // 1–10
-  notes         String?  @db.Text
-  mistakes      MistakeCategory[]
+  notes         String?
+  mistakes      Json     @default("[]")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -288,9 +288,9 @@ model KnowledgeNote {
   id        String   @id @default(cuid())
   userId    String
   title     String
-  content   String   @db.Text
+  content   String
   type      String   @default("NOTE") // NOTE, LESSON, CONCEPT, RESEARCH
-  tags      String[] @default([])
+  tags      Json     @default("[]")
   sourceUrl String?
   isPinned  Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -306,19 +306,19 @@ model KnowledgeNote {
 
 model AIReview {
   id          String   @id @default(cuid())
-  tradeId     String
+  tradeId     String?
   userId      String
   type        String   // TRADE, WEEKLY, MONTHLY
   content     Json
-  summary     String   @db.Text
+  summary     String
   grade       String?
-  insights    String[] @default([])
-  suggestions String[] @default([])
+  insights    Json     @default("[]")
+  suggestions Json     @default("[]")
   modelUsed   String
   tokenCount  Int      @default(0)
   createdAt   DateTime @default(now())
 
-  trade Trade @relation(fields: [tradeId], references: [id])
+  trade Trade? @relation(fields: [tradeId], references: [id])
 
   @@index([tradeId])
   @@index([userId])
@@ -328,12 +328,12 @@ model AIReview {
 model TraderProfile {
   id             String   @id @default(cuid())
   userId         String   @unique
-  tradingStyle   String[] @default([])
+  tradingStyle   Json     @default("[]")
   experience     String   @default("BEGINNER")
-  primaryMarkets String[] @default([])
-  primaryTimeframes String[] @default([])
-  strengths      String[] @default([])
-  weaknesses     String[] @default([])
+  primaryMarkets Json     @default("[]")
+  primaryTimeframes Json     @default("[]")
+  strengths      Json     @default("[]")
+  weaknesses     Json     @default("[]")
   dnaProfile     Json?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

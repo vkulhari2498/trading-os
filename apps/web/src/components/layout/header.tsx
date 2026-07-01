@@ -1,6 +1,7 @@
 'use client';
 import { signOut, useSession } from 'next-auth/react';
-import { Bell, Search, LogOut } from 'lucide-react';
+import { Bell, Search, LogOut, Menu } from 'lucide-react';
+import { useMobileSidebar } from '@/components/layout/mobile-sidebar-context';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -10,22 +11,26 @@ interface HeaderProps { title: string; subtitle?: string; actions?: React.ReactN
 
 export function Header({ title, subtitle, actions }: HeaderProps) {
   const { data: session } = useSession();
+  const { setOpen } = useMobileSidebar();
   const initials = session?.user?.name?.split(' ').map((n) => n[0]).join('').toUpperCase() ?? 'T';
 
   return (
-    <header className="h-14 border-b border-border flex items-center justify-between px-6 bg-background/95 backdrop-blur-sm sticky top-0 z-20">
-      <div className="flex items-center gap-3">
-        <div>
-          <h1 className="text-sm font-semibold text-foreground leading-none">{title}</h1>
-          {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
+    <header className="h-14 border-b border-border flex items-center justify-between px-4 lg:px-6 bg-background/95 backdrop-blur-sm sticky top-0 z-20">
+      <div className="flex items-center gap-3 min-w-0">
+        <button onClick={() => setOpen(true)} className="lg:hidden shrink-0 text-muted-foreground hover:text-foreground">
+          <Menu className="h-5 w-5" />
+        </button>
+        <div className="min-w-0">
+          <h1 className="text-sm font-semibold text-foreground leading-none truncate">{title}</h1>
+          {subtitle && <p className="text-xs text-muted-foreground mt-0.5 truncate">{subtitle}</p>}
         </div>
-        {actions && <div className="flex items-center gap-2 ml-4">{actions}</div>}
+        {actions && <div className="hidden sm:flex items-center gap-2 ml-4">{actions}</div>}
       </div>
 
       <div className="flex items-center gap-2">
         <button
           onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
-          className="flex items-center gap-2 h-8 px-3 rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          className="hidden md:flex items-center gap-2 h-8 px-3 rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         >
           <Search className="h-3 w-3" />
           <span>Search</span>

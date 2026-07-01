@@ -54,7 +54,33 @@ export class TradeService {
       },
       include: { strategy: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
+      take: 500, // hard ceiling to prevent unbounded queries
     });
+  }
+
+  async getUserTradesPaginated(
+    userId: string,
+    filters: { status?: string; symbol?: string; cursor?: string; limit?: number } = {}
+  ) {
+    const limit = Math.min(filters.limit ?? 50, 200);
+
+    const trades = await db.trade.findMany({
+      where: {
+        userId,
+        ...(filters.status ? { status: filters.status as never } : {}),
+        ...(filters.symbol ? { symbol: filters.symbol.toUpperCase() } : {}),
+      },
+      include: { strategy: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: limit + 1,
+      ...(filters.cursor ? { cursor: { id: filters.cursor }, skip: 1 } : {}),
+    });
+
+    const hasMore = trades.length > limit;
+    const items = hasMore ? trades.slice(0, limit) : trades;
+    const nextCursor = hasMore ? items[items.length - 1]?.id : null;
+
+    return { items, nextCursor, hasMore };
   }
 
   async closeTrade(userId: string, tradeId: string, exitPrice: number) {
@@ -85,8 +111,6 @@ export class TradeService {
 
     return trade;
   }
-}
-
   async deleteTrade(userId: string, tradeId: string) {
     await this.getTrade(userId, tradeId);
     await db.trade.update({

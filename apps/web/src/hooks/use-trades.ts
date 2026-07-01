@@ -8,7 +8,13 @@ interface Trade {
 
 async function apiGet<T>(url: string): Promise<T> {
   const res = await fetch(url);
-  const d = await res.json() as { data: T };
+  if (!res.ok) {
+    throw new Error(`Request failed: ${res.status}`);
+  }
+  const d = await res.json() as { data?: T };
+  if (d.data === undefined) {
+    throw new Error('Invalid API response: missing data');
+  }
   return d.data;
 }
 

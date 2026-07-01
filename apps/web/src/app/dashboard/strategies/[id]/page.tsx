@@ -26,9 +26,14 @@ interface StrategyDetail {
 export default function StrategyDetailPage() {
   const { id } = useParams<{ id: string }>();
 
-  const { data: strategy, isLoading } = useQuery<StrategyDetail>({
+  const { data: strategy, isLoading } = useQuery<StrategyDetail | null>({
     queryKey: ['strategy', id],
-    queryFn: async () => { const r = await fetch(`/api/strategies/${id}`); const d = await r.json() as { data: StrategyDetail }; return d.data; },
+    queryFn: async () => {
+      const r = await fetch(`/api/strategies/${id}`);
+      if (!r.ok) return null;
+      const d = await r.json() as { data?: StrategyDetail };
+      return d.data ?? null;
+    },
   });
 
   if (isLoading) {

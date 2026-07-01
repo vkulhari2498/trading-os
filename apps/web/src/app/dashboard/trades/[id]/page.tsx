@@ -56,12 +56,13 @@ export default function TradeDetailPage() {
   const [selectedMistakes, setSelectedMistakes] = useState<string[]>([]);
   const [reviewing, setReviewing] = useState(false);
 
-  const { data: trade, isLoading } = useQuery<Trade>({
+  const { data: trade, isLoading } = useQuery<Trade | null>({
     queryKey: ['trade', id],
     queryFn: async () => {
       const r = await fetch(`/api/trades/${id}`);
-      const d = await r.json() as { data: Trade };
-      return d.data;
+      if (!r.ok) return null;
+      const d = await r.json() as { data?: Trade };
+      return d.data ?? null;
     },
   });
 

@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { tradeService } from '@tradingos/core';
 import { CreateTradeSchema } from '@tradingos/shared';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { auth } from '@/lib/auth';
 import { isAppError } from '@tradingos/core';
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
@@ -15,6 +14,15 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status') ?? undefined;
     const symbol = searchParams.get('symbol') ?? undefined;
+    const cursor = searchParams.get('cursor') ?? undefined;
+    const limitParam = searchParams.get('limit');
+    const paginated = searchParams.get('paginated') === 'true';
+
+    if (paginated) {
+      const limit = limitParam ? Number(limitParam) : undefined;
+      const result = await tradeService.getUserTradesPaginated(session.user.id, { status, symbol, cursor, limit });
+      return NextResponse.json({ success: true, data: result.items, nextCursor: result.nextCursor, hasMore: result.hasMore });
+    }
 
     const trades = await tradeService.getUserTrades(session.user.id, { status, symbol });
     return NextResponse.json({ success: true, data: trades });
@@ -28,7 +36,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }

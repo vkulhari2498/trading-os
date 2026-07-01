@@ -7,7 +7,8 @@
   "exports": { ".": "./src/index.ts" },
   "scripts": {
     "type-check": "tsc --noEmit",
-    "clean": "rm -rf dist"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@tradingos/db": "workspace:*",
@@ -15,5 +16,5 @@
     "@tradingos/config": "workspace:*",
     "zod": "^3.24.1"
   },
-  "devDependencies": { "typescript": "^5.7.2" }
+  "devDependencies": { "typescript": "^5.7.2", "vitest": "^2.1.8" }
 }

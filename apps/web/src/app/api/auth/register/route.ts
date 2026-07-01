@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@tradingos/db';
 import { z } from 'zod';
+import crypto from 'crypto';
 import { hashPassword, validatePasswordStrength } from '@/lib/auth';
+import { rateLimit, getClientIp } from '@/lib/rate-limit';
+import { logger } from '@/lib/logger';
 
 const schema = z.object({
   name: z.string().min(2).max(100),
@@ -9,26 +12,10 @@ const schema = z.object({
   password: z.string().min(8),
 });
 
-// Basic in-memory rate limiting per IP (production should use Redis)
-const attempts = new Map<string, { count: number; resetAt: number }>();
-const RATE_LIMIT = 5;
-const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-
-function checkRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const record = attempts.get(ip);
-  if (!record || now > record.resetAt) {
-    attempts.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  if (record.count >= RATE_LIMIT) return false;
-  record.count++;
-  return true;
-}
-
 export async function POST(req: NextRequest) {
-  const ip = req.headers.get('x-forwarded-for') ?? 'unknown';
-  if (!checkRateLimit(ip)) {
+  const ip = getClientIp(req);
+  const { allowed } = rateLimit(`register:${ip}`, 5, 15 * 60 * 1000);
+  if (!allowed) {
     return NextResponse.json({ error: 'Too many registration attempts. Try again later.' }, { status: 429 });
   }
 
@@ -56,6 +43,18 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // Issue an email verification token. User can use the app immediately
+    // (emailVerified gates only specific sensitive features, not login),
+    // but we want the record of verification status for trust/compliance.
+    const verifyToken = crypto.randomBytes(32).toString('hex');
+    await db.verificationToken.create({
+      data: { identifier: email, token: verifyToken, expires: new Date(Date.now() + 24 * 60 * 60 * 1000) },
+    });
+
+    // TODO: send via Resend/Postmark/SES. Logged for local dev visibility.
+    const verifyUrl = `${process.env['NEXTAUTH_URL'] ?? 'http://localhost:3000'}/auth/verify-email?token=${verifyToken}`;
+    logger.info('email_verification_issued', { email, verifyUrl });
+
     await db.auditLog.create({
       data: { userId: user.id, action: 'USER_REGISTERED', entityType: 'User', entityId: user.id, ipAddress: ip },
     });
@@ -65,6 +64,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: error.errors[0]?.message ?? 'Invalid input' }, { status: 400 });
     }
+    logger.error('registration_failed', { error: error instanceof Error ? error.message : String(error) });
     return NextResponse.json({ error: 'Registration failed' }, { status: 400 });
   }
 }

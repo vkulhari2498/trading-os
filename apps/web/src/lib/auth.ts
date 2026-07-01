@@ -1,7 +1,8 @@
-import type { NextAuthOptions } from 'next-auth';
+import NextAuth from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { db } from '@tradingos/db';
 import bcrypt from 'bcryptjs';
+import { rateLimit } from './rate-limit';
 
 declare module 'next-auth' {
   interface Session {
@@ -18,7 +19,12 @@ declare module 'next-auth' {
   }
 }
 
-export const authOptions: NextAuthOptions = {
+const authSecret =
+  process.env.NEXTAUTH_SECRET?.trim() ||
+  (process.env.NODE_ENV === 'development' ? 'tradingos-dev-secret-change-in-production' : undefined);
+
+export const { handlers, auth } = NextAuth({
+  secret: authSecret,
   session: { strategy: 'jwt', maxAge: 30 * 24 * 60 * 60 }, // 30 days
   pages: {
     signIn: '/auth/login',
@@ -33,6 +39,12 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
+
+        const limitKey = `login:${credentials.email.toLowerCase()}`;
+        const { allowed } = rateLimit(limitKey, 5, 15 * 60 * 1000);
+        if (!allowed) {
+          throw new Error('Too many login attempts. Try again in 15 minutes.');
+        }
 
         const user = await db.user.findUnique({
           where: { email: credentials.email.toLowerCase().trim() },
@@ -78,7 +90,7 @@ export const authOptions: NextAuthOptions = {
       return session;
     },
   },
-};
+});
 
 // ── Password utilities ─────────────────────────────────────────────────────
 const BCRYPT_ROUNDS = 12;

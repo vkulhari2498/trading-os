@@ -1,20 +1,30 @@
 'use client';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Header } from '@/components/layout/header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency, cn } from '@/lib/utils';
-import { Brain, Sparkles, TrendingUp, TrendingDown, AlertTriangle } from 'lucide-react';
+import { Brain, Sparkles, TrendingUp, TrendingDown, AlertTriangle, ShieldAlert, Award } from 'lucide-react';
+import { toast } from 'sonner';
+import { TraderDNARadar } from '@/components/trade/trader-dna-radar';
+
+interface TraderDNA {
+  patternRecognition: number; riskDiscipline: number; emotionalControl: number;
+  consistency: number; adaptability: number; learningVelocity: number; sampleSize: number;
+}
 
 interface Trade {
   grade?: string; mistakes: string[]; rMultiple?: number; symbol: string; direction: string; netPnL?: number; createdAt: string;
 }
+interface DetectedPattern {
+  id: string; type: 'warning' | 'strength'; title: string; description: string;
+  confidence: 'low' | 'medium' | 'high'; sampleSize: number; metric: { label: string; value: string };
+}
 
-const MISTAKE_LABELS: Record<string, string> = {
-  FOMO: 'FOMO', REVENGE: 'Revenge Trading', OVERSIZE: 'Oversized Position', EARLY_EXIT: 'Early Exit',
-  LATE_ENTRY: 'Late Entry', NO_PLAN: 'No Plan', RULE_BREAK: 'Rule Break', EMOTIONAL: 'Emotional Decision', OTHER: 'Other',
-};
+const CONFIDENCE_COLOR: Record<string, string> = { high: 'text-profit', medium: 'text-warning', low: 'text-muted-foreground' };
 
 export default function IntelligencePage() {
   const { data: trades = [], isLoading } = useQuery<Trade[]>({
@@ -22,11 +32,43 @@ export default function IntelligencePage() {
     queryFn: async () => { const r = await fetch('/api/trades?status=CLOSED'); const d = await r.json() as { data: Trade[] }; return d.data ?? []; },
   });
 
-  const mistakeCounts = trades.reduce<Record<string, number>>((acc, t) => {
-    t.mistakes.forEach((m) => { acc[m] = (acc[m] ?? 0) + 1; });
-    return acc;
-  }, {});
-  const topMistakes = Object.entries(mistakeCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const { data: patterns = [], isLoading: patternsLoading } = useQuery<DetectedPattern[]>({
+    queryKey: ['patterns'],
+    queryFn: async () => { const r = await fetch('/api/analytics/patterns'); const d = await r.json() as { data: DetectedPattern[] }; return d.data ?? []; },
+  });
+
+  const { data: dnaData } = useQuery<{ data: TraderDNA | null; reviewedCount: number }>({
+    queryKey: ['trader-dna'],
+    queryFn: async () => { const r = await fetch('/api/intelligence/trader-dna'); return r.json(); },
+  });
+
+  const [weeklyReview, setWeeklyReview] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+
+  async function generateWeeklyReview() {
+    setGenerating(true);
+    setReviewError('');
+    setWeeklyReview('');
+    try {
+      const res = await fetch('/api/intelligence/weekly-review', { method: 'POST' });
+      const data = await res.json() as { data?: { text: string }; error?: string };
+      if (!res.ok) {
+        setReviewError(data.error ?? 'Failed to generate review');
+        toast.error(data.error ?? 'Failed to generate review');
+      } else if (data.data) {
+        setWeeklyReview(data.data.text);
+        toast.success('Weekly review generated');
+      }
+    } catch {
+      setReviewError('Failed to connect to AI service');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  const warnings = patterns.filter((p) => p.type === 'warning');
+  const strengths = patterns.filter((p) => p.type === 'strength');
 
   const bySymbol = trades.reduce<Record<string, { count: number; pnl: number }>>((acc, t) => {
     if (!acc[t.symbol]) acc[t.symbol] = { count: 0, pnl: 0 };
@@ -36,51 +78,52 @@ export default function IntelligencePage() {
   }, {});
   const symbolEntries = Object.entries(bySymbol).sort((a, b) => b[1].pnl - a[1].pnl);
 
-  // Generate basic evidence-backed insights
-  const insights: { type: 'positive' | 'negative'; text: string }[] = [];
-  if (topMistakes[0] && trades.length >= 5) {
-    const [mistake, count] = topMistakes[0];
-    insights.push({ type: 'negative', text: `${MISTAKE_LABELS[mistake] ?? mistake} appears in ${count} of your last ${trades.length} trades (${Math.round((count / trades.length) * 100)}%). This is your most common error pattern.` });
-  }
-  if (symbolEntries.length > 0) {
-    const [best] = symbolEntries;
-    if (best && best[1].pnl > 0) insights.push({ type: 'positive', text: `${best[0]} is your most profitable symbol at ${formatCurrency(best[1].pnl)} across ${best[1].count} trades.` });
-  }
-  const reviewedCount = trades.filter((t) => t.grade).length;
-  if (trades.length > 0 && reviewedCount / trades.length < 0.5) {
-    insights.push({ type: 'negative', text: `Only ${reviewedCount} of ${trades.length} closed trades have been graded. Reviewing every trade significantly improves your Decision Quality Score.` });
-  }
-
   return (
     <>
       <Header title="Intelligence" subtitle="Evidence-backed insights from your trading data" />
       <div className="p-6 space-y-6">
-        {/* AI Review CTA */}
+        {/* Weekly Review */}
         <Card className="bg-gradient-to-br from-primary/10 to-transparent border-primary/20">
-          <CardContent className="p-5 flex items-center gap-4">
-            <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center shrink-0">
-              <Sparkles className="h-5 w-5 text-primary" />
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2 text-sm normal-case font-semibold text-foreground">
+                <Sparkles className="h-4 w-4 text-primary" /> Weekly Review
+              </CardTitle>
+              <Button size="sm" onClick={generateWeeklyReview} loading={generating} className="gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" /> Generate This Week's Review
+              </Button>
             </div>
-            <div className="flex-1">
-              <p className="text-sm font-semibold">AI Trade Reviews</p>
-              <p className="text-xs text-muted-foreground">Connect an API key in Settings to unlock automated trade analysis, weekly reviews, and pattern detection.</p>
-            </div>
-            <Badge variant="warning" className="shrink-0">Not Configured</Badge>
+          </CardHeader>
+          <CardContent>
+            {reviewError && <p className="text-xs text-loss bg-loss-muted rounded-lg p-3">{reviewError}</p>}
+            {!reviewError && !weeklyReview && !generating && (
+              <p className="text-xs text-muted-foreground">Generate an AI-powered summary of your last 7 days — what worked, what to fix, and your priority for next week.</p>
+            )}
+            {weeklyReview && (
+              <div className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">{weeklyReview}</div>
+            )}
           </CardContent>
         </Card>
 
-        {/* Evidence-backed insights */}
+        {/* Detected Patterns */}
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2 text-sm normal-case font-semibold text-foreground"><Brain className="h-4 w-4 text-primary" />Evidence-Backed Insights</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-sm normal-case font-semibold text-foreground"><Brain className="h-4 w-4 text-primary" />Detected Patterns</CardTitle></CardHeader>
           <CardContent>
-            {isLoading ? <Skeleton className="h-20" /> : insights.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-4">Log and review at least 5 trades to start generating insights.</p>
+            {patternsLoading ? <Skeleton className="h-20" /> : patterns.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-4">Log and close at least 5 trades to start detecting statistical patterns in your trading.</p>
             ) : (
-              <div className="space-y-3">
-                {insights.map((insight, i) => (
-                  <div key={i} className={cn('flex gap-3 p-3 rounded-lg border', insight.type === 'positive' ? 'bg-profit-muted border-profit/20' : 'bg-loss-muted border-loss/20')}>
-                    {insight.type === 'positive' ? <TrendingUp className="h-4 w-4 text-profit shrink-0 mt-0.5" /> : <AlertTriangle className="h-4 w-4 text-loss shrink-0 mt-0.5" />}
-                    <p className="text-xs leading-relaxed text-foreground">{insight.text}</p>
+              <div className="grid grid-cols-2 gap-3">
+                {patterns.map((p) => (
+                  <div key={p.id} className={cn('p-3 rounded-lg border', p.type === 'warning' ? 'bg-loss-muted border-loss/20' : 'bg-profit-muted border-profit/20')}>
+                    <div className="flex items-start gap-2 mb-1.5">
+                      {p.type === 'warning' ? <ShieldAlert className="h-4 w-4 text-loss shrink-0 mt-0.5" /> : <Award className="h-4 w-4 text-profit shrink-0 mt-0.5" />}
+                      <p className="text-xs font-semibold text-foreground flex-1">{p.title}</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed mb-2">{p.description}</p>
+                    <div className="flex items-center justify-between">
+                      <span className={cn('text-[10px] font-medium uppercase', CONFIDENCE_COLOR[p.confidence])}>{p.confidence} confidence · n={p.sampleSize}</span>
+                      <Badge variant={p.type === 'warning' ? 'loss' : 'profit'} className="text-[10px]">{p.metric.value}</Badge>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -89,29 +132,6 @@ export default function IntelligencePage() {
         </Card>
 
         <div className="grid grid-cols-2 gap-4">
-          <Card>
-            <CardHeader><CardTitle>Top Mistakes</CardTitle></CardHeader>
-            <CardContent>
-              {topMistakes.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No mistakes logged yet — great start!</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {topMistakes.map(([mistake, count]) => (
-                    <div key={mistake} className="flex items-center justify-between">
-                      <span className="text-xs text-foreground">{MISTAKE_LABELS[mistake] ?? mistake}</span>
-                      <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-24 rounded-full bg-muted overflow-hidden">
-                          <div className="h-full bg-loss/70 rounded-full" style={{ width: `${(count / trades.length) * 100}%` }} />
-                        </div>
-                        <span className="text-xs font-medium tabular-nums w-4 text-right">{count}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader><CardTitle>Performance by Symbol</CardTitle></CardHeader>
             <CardContent>
@@ -135,18 +155,24 @@ export default function IntelligencePage() {
               )}
             </CardContent>
           </Card>
-        </div>
 
-        {/* Trader DNA placeholder */}
-        <Card>
-          <CardHeader><CardTitle>Trader DNA</CardTitle></CardHeader>
-          <CardContent>
-            <div className="py-8 text-center">
-              <p className="text-xs text-muted-foreground">Trader DNA radar chart unlocks after 20+ reviewed trades.</p>
-              <p className="text-xs text-muted-foreground mt-1">{trades.filter((t) => t.grade).length} / 20 reviewed</p>
-            </div>
-          </CardContent>
-        </Card>
+          <Card>
+            <CardHeader><CardTitle>Trader DNA</CardTitle></CardHeader>
+            <CardContent>
+              {dnaData?.data ? (
+                <>
+                  <TraderDNARadar dna={dnaData.data} />
+                  <p className="text-[10px] text-muted-foreground text-center mt-1">Based on {dnaData.data.sampleSize} reviewed trades</p>
+                </>
+              ) : (
+                <div className="py-6 text-center">
+                  <p className="text-xs text-muted-foreground">Trader DNA radar unlocks after 20+ reviewed trades.</p>
+                  <p className="text-xs text-muted-foreground mt-1 tabular-nums">{dnaData?.reviewedCount ?? 0} / 20 reviewed</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </>
   );

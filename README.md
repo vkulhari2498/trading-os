@@ -55,6 +55,14 @@ tradingos/
 | Intelligence | AI reviews, Trader DNA, recommendations |
 | Administration | Auth, users, roles, audit |
 
+## Testing
+
+```bash
+pnpm --filter @tradingos/analytics test   # Performance, equity, patterns, DQS, Trader DNA
+pnpm --filter @tradingos/core test        # Error hierarchy, event bus
+pnpm test                                  # All packages via Turborepo
+```
+
 ## Commands
 
 ```bash

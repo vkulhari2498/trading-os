@@ -49,7 +49,10 @@ export default function LoginPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-sm font-medium">Password</label>
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium">Password</label>
+              <Link href="/auth/forgot-password" className="text-xs text-primary hover:underline">Forgot password?</Link>
+            </div>
             <input
               type="password"
               value={password}

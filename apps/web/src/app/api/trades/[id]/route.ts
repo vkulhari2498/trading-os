@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { auth } from '@/lib/auth';
 import { tradeService } from '@tradingos/core';
 import { db } from '@tradingos/db';
 import { isAppError } from '@tradingos/core';
 import { z } from 'zod';
+import { captureException } from '@/lib/logger';
 
 const PatchSchema = z.object({
   grade: z.enum(['A', 'B', 'C', 'D', 'F']).optional(),
@@ -22,7 +22,7 @@ const PatchSchema = z.object({
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { id } = await params;
@@ -30,13 +30,14 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ success: true, data: trade });
   } catch (error) {
     if (isAppError(error)) return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    captureException(error, { route: 'trades/[id]' });
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { id } = await params;
@@ -67,19 +68,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ success: true, data: updated });
   } catch (error) {
     if (isAppError(error)) return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    captureException(error, { route: 'trades/[id]' });
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const { id } = await params;
     await tradeService.deleteTrade(session.user.id, id);
     return NextResponse.json({ success: true });
   } catch (error) {
     if (isAppError(error)) return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    captureException(error, { route: 'trades/[id]' });
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

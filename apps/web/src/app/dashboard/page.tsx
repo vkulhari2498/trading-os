@@ -31,6 +31,28 @@ interface AnalyticsData {
   equity: { date: string; equity: number; drawdownPercent: number }[];
 }
 
+const EMPTY_ANALYTICS_DATA: AnalyticsData = {
+  metrics: {
+    totalTrades: 0,
+    winRate: 0,
+    profitFactor: 0,
+    expectancy: 0,
+    netPnL: 0,
+    averageRMultiple: 0,
+    consecutiveWins: 0,
+    consecutiveLosses: 0,
+  },
+  dqs: {
+    overall: 0,
+    planningScore: 0,
+    executionScore: 0,
+    disciplineScore: 0,
+    reviewScore: 0,
+    trend: 'STABLE',
+  },
+  equity: [],
+};
+
 // ── Custom tooltip ────────────────────────────────────────────────────────────
 function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: { value: number }[]; label?: string }) {
   if (!active || !payload?.length) return null;
@@ -118,7 +140,12 @@ function RecentTradeRow({ trade }: { trade: Trade }) {
 export default function DashboardPage() {
   const { data: analyticsData, isLoading: analyticsLoading } = useQuery<AnalyticsData>({
     queryKey: ['analytics'],
-    queryFn: async () => { const r = await fetch('/api/analytics/performance'); const d = await r.json() as { data: AnalyticsData }; return d.data; },
+    queryFn: async () => {
+      const r = await fetch('/api/analytics/performance');
+      if (!r.ok) return EMPTY_ANALYTICS_DATA;
+      const d = await r.json() as { data?: AnalyticsData };
+      return d.data ?? EMPTY_ANALYTICS_DATA;
+    },
   });
 
   const { data: trades = [], isLoading: tradesLoading } = useQuery<Trade[]>({
@@ -169,9 +196,9 @@ export default function DashboardPage() {
         </div>
 
         {/* Equity Curve + Calendar row */}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Equity Curve */}
-          <Card className="col-span-2">
+          <Card className="lg:col-span-2">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle>Equity Curve</CardTitle>
@@ -222,7 +249,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Trades + DQS row */}
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {/* Open positions */}
           <Card>
             <CardHeader className="pb-2">

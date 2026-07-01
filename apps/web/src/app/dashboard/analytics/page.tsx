@@ -28,6 +28,31 @@ interface Trade {
   netPnL?: number; rMultiple?: number; session?: string; createdAt: string;
 }
 
+const EMPTY_PERF_DATA: PerfData = {
+  metrics: {
+    totalTrades: 0,
+    winRate: 0,
+    profitFactor: 0,
+    expectancy: 0,
+    netPnL: 0,
+    averageRMultiple: 0,
+    maxDrawdown: 0,
+    consecutiveWins: 0,
+    consecutiveLosses: 0,
+    averageWin: 0,
+    averageLoss: 0,
+  },
+  dqs: {
+    overall: 0,
+    planningScore: 0,
+    executionScore: 0,
+    disciplineScore: 0,
+    reviewScore: 0,
+    trend: 'STABLE',
+  },
+  equity: [],
+};
+
 function ChartTooltip({ active, payload, label, formatter }: { active?: boolean; payload?: { value: number; name?: string }[]; label?: string; formatter?: (v: number) => string }) {
   if (!active || !payload?.length) return null;
   return (
@@ -41,7 +66,12 @@ function ChartTooltip({ active, payload, label, formatter }: { active?: boolean;
 export default function AnalyticsPage() {
   const { data, isLoading } = useQuery<PerfData>({
     queryKey: ['analytics'],
-    queryFn: async () => { const r = await fetch('/api/analytics/performance'); const d = await r.json() as { data: PerfData }; return d.data; },
+    queryFn: async () => {
+      const r = await fetch('/api/analytics/performance');
+      if (!r.ok) return EMPTY_PERF_DATA;
+      const d = await r.json() as { data?: PerfData };
+      return d.data ?? EMPTY_PERF_DATA;
+    },
   });
 
   const { data: trades = [] } = useQuery<Trade[]>({
@@ -97,7 +127,7 @@ export default function AnalyticsPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Equity + Drawdown */}
           <Card>
             <CardHeader><CardTitle>Equity Curve</CardTitle></CardHeader>
@@ -207,7 +237,7 @@ export default function AnalyticsPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-4 gap-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 {[
                   { label: 'Planning', value: dqs.planningScore, desc: 'Checklist completion before entry' },
                   { label: 'Execution', value: dqs.executionScore, desc: 'Trade grade average' },
